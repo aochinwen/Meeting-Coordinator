@@ -27,7 +27,6 @@ export function EventChip({
 
   const isHovered = hoveredItemId === thisItemId;
   const isGroupExpanded = expandedMeetingId === thisMeetingId;
-  const isExpanded = isHovered || isGroupExpanded;
   const isHoveredOnly = isHovered && !isGroupExpanded;
 
   const isHighlighted = hoveredMeetingId === thisMeetingId || expandedMeetingId === thisMeetingId;

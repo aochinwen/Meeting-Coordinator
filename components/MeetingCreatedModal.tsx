@@ -36,7 +36,7 @@ export function MeetingCreatedModal({
     if (isOpen && meeting) {
       fireConfetti();
     }
-  }, [isOpen, meeting]);
+  }, [isOpen, meeting, fireConfetti]);
 
   if (!isOpen || !meeting) return null;
 

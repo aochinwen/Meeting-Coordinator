@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo, memo } from 'react';
-import { Plus, Search, MoreHorizontal, ChevronDown, ChevronRight, Edit2, Trash2 } from 'lucide-react';
+import { Plus, Search, ChevronDown, ChevronRight, Edit2, Trash2 } from 'lucide-react';
 import { cn, generatePagination } from '@/lib/utils';
 import { Database } from '@/types/supabase';
 import { createClient } from '@/utils/supabase/client';
@@ -16,11 +16,11 @@ interface DirectoryClientProps {
   activeTeamsCount: number;
 }
 
-function DirectoryClientComponent({ initialUsers, activeTeamsCount }: DirectoryClientProps) {
+function DirectoryClientComponent({ initialUsers }: DirectoryClientProps) {
   const [users, setUsers] = useState<User[]>(initialUsers);
   const [search, setSearch] = useState('');
-  const [organizationFilter, setOrganizationFilter] = useState('All Organizations');
-  const [rankFilter, setRankFilter] = useState('Filter by Rank');
+  const [organizationFilter] = useState('All Organizations');
+  const [rankFilter] = useState('Filter by Rank');
   const [currentPage, setCurrentPage] = useState(1);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -47,9 +47,12 @@ function DirectoryClientComponent({ initialUsers, activeTeamsCount }: DirectoryC
   );
 
   // Reset to first page when filters change
-  useMemo(() => {
+  const filterKey = `${search}|${rankFilter}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
     setCurrentPage(1);
-  }, [search, rankFilter]);
+  }
 
   const formatEmail = (user: User) => {
     return user.email || `${user.name.toLowerCase().replace(/\s+/g, '.')}@example.com`;
@@ -456,7 +459,7 @@ function DirectoryClientComponent({ initialUsers, activeTeamsCount }: DirectoryC
 export const DirectoryClient = memo(DirectoryClientComponent);
 
 // Temporary icons until proper import
-function UsersIcon(props: any) {
+function UsersIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
       <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -467,7 +470,7 @@ function UsersIcon(props: any) {
   );
 }
 
-function ActivityIcon(props: any) {
+function ActivityIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
       <circle cx="12" cy="12" r="3" />
@@ -483,7 +486,7 @@ function ActivityIcon(props: any) {
   );
 }
 
-function InviteIcon(props: any) {
+function InviteIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" {...props}>
       <rect width="20" height="16" x="2" y="4" rx="2" />

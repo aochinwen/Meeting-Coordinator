@@ -1,10 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { DoorOpen, AlertCircle, Check, ChevronDown, Users, Sparkles, CheckCircle2, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
-  Room,
   getRoomAvailabilityForDates,
   RoomAvailabilityForDates,
 } from '@/lib/rooms';

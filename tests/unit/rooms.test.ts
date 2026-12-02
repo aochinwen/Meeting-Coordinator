@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Unit Tests for Room Management Functions (lib/rooms.ts)
  *
@@ -38,7 +39,7 @@ const mockSupabaseClient = {
   rpc: vi.fn(() => mockQueryBuilder),
 };
 
-const mockQueryBuilder = {
+const mockQueryBuilder: any = {
   select: vi.fn(() => mockQueryBuilder),
   insert: vi.fn(() => mockQueryBuilder),
   update: vi.fn(() => mockQueryBuilder),

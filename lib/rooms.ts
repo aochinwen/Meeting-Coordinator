@@ -6,6 +6,7 @@
  */
 
 import { createClient } from '@/utils/supabase/client';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/types/supabase';
 
 export type Room = Database['public']['Tables']['rooms']['Row'];
@@ -212,7 +213,7 @@ export async function checkRoomAvailability(
     
     return {
       isAvailable: false,
-      conflictingMeetings: (conflicts || []).map((c: any) => ({
+      conflictingMeetings: ((conflicts || []) as unknown as Array<{ meeting_id: string; start_time: string; end_time: string; meetings: { title?: string } | null }>).map((c) => ({
         meetingId: c.meeting_id,
         meetingTitle: c.meetings?.title || 'Unknown Meeting',
         startTime: c.start_time,
@@ -250,7 +251,7 @@ export async function getAvailableRooms(
     throw error;
   }
   
-  return (data || []).map((r: any) => ({
+  return ((data || []) as Array<{ room_id: string; room_name: string; room_capacity: number }>).map((r) => ({
     id: r.room_id,
     name: r.room_name,
     capacity: r.room_capacity,
@@ -339,7 +340,7 @@ export async function getRoomAvailabilityForDates(
 
   // 3. Index conflicts by roomId -> date.
   const conflictMap = new Map<string, Map<string, RoomDateAvailability['conflict']>>();
-  for (const b of (bookings || []) as any[]) {
+  for (const b of (bookings || []) as unknown as Array<{ room_id: string; date: string; meeting_id: string; start_time: string; end_time: string; meetings: { title?: string } | null }>) {
     if (!conflictMap.has(b.room_id)) conflictMap.set(b.room_id, new Map());
     conflictMap.get(b.room_id)!.set(b.date, {
       meetingId: b.meeting_id,
@@ -392,7 +393,7 @@ export async function suggestAlternativeSlots(
     throw error;
   }
   
-  return (data || []).map((s: any) => ({
+  return ((data || []) as Array<{ suggested_date: string; suggested_start_time: string; suggested_end_time: string }>).map((s) => ({
     date: s.suggested_date,
     startTime: s.suggested_start_time,
     endTime: s.suggested_end_time,
@@ -598,11 +599,11 @@ export async function bookRoomForRecurrentMeetings(
       
       results.bookedCount++;
       
-    } catch (err: any) {
+    } catch (err) {
       results.failedDates.push({
         date: meeting.date,
         startTime: meeting.startTime,
-        error: err.message || 'Unknown error',
+        error: (err instanceof Error && err.message) || 'Unknown error',
       });
     }
   }
@@ -686,7 +687,7 @@ export async function getConfirmedBookingForMeeting(
   meetingId: string,
   // Accept either the browser client or the server client; their query
   // surface (`.from(...).select(...)`) is structurally compatible.
-  client?: any
+  client?: SupabaseClient
 ): Promise<(RoomBooking & { room: Room | null }) | null> {
   const supabase = client ?? createClient();
   // Intentionally do NOT use maybeSingle() here: even with the status filter,
@@ -732,7 +733,7 @@ export async function getAllRoomBookingsForDate(
     throw error;
   }
   
-  return (data || []).map((b: any) => ({
+  return ((data || []) as unknown as Array<RoomBooking & { room: Room; meetings: { title?: string } | null }>).map((b) => ({
     ...b,
     meeting_title: b.meetings?.title,
   }));

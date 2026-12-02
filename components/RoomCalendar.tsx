@@ -55,7 +55,7 @@ function clamp(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, n));
 }
 
-export function RoomCalendar({ onBookingClick, onTimeSlotClick, onPendingSlotChange, pendingSlot }: RoomCalendarProps) {
+export function RoomCalendar({ onBookingClick, onPendingSlotChange, pendingSlot }: RoomCalendarProps) {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [bookings, setBookings] = useState<Record<string, BookingWithRoom[]>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -308,13 +308,13 @@ export function RoomCalendar({ onBookingClick, onTimeSlotClick, onPendingSlotCha
 
     return () => cleanups.forEach(fn => fn());
   // Re-register when visible days, selected room, or bookings data change
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRoom, visibleDays, rooms, onPendingSlotChange]);
 
   // Desktop-only: global mouse move/up for drag tracking.
   // Mice cannot scroll so standard passive listeners are fine here.
+  const isDragging = !!dragState;
   useEffect(() => {
-    if (!dragState) return;
+    if (!isDragging) return;
 
     const handleMouseMove = (e: MouseEvent) => {
       const ds = dragStateRef.current;
@@ -357,7 +357,7 @@ export function RoomCalendar({ onBookingClick, onTimeSlotClick, onPendingSlotCha
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [!!dragState, rooms, visibleDays, onPendingSlotChange]);
+  }, [isDragging, rooms, visibleDays, onPendingSlotChange]);
 
   const goToPreviousWeek = () => {
     setCurrentDate(addDays(currentDate, -7));

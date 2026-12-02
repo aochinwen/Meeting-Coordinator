@@ -152,7 +152,6 @@ export function SortDropdown({ search, filter, sortBy, sortOrder, view, calView,
 }
 
 export function StatusDropdown({ search, filter, sortBy, sortOrder, view, calView, anchor, types, person, room, statusFilter }: FilterDropdownProps) {
-  const extra = extraQs(view, calView, anchor, types, person, room, statusFilter);
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 

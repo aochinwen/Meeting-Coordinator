@@ -6,11 +6,11 @@ function overlapsTime(aStart: string, aEnd: string, bStart: string, bEnd: string
 }
 
 import { useState, useMemo, useCallback, useEffect, useRef, useLayoutEffect } from 'react';
-import { X, MapPin, Clock, Calendar, AlertTriangle, Check, ChevronRight, DoorOpen, Users, Sparkles } from 'lucide-react';
+import { X, MapPin, Clock, Calendar, AlertTriangle, Check, ChevronRight, DoorOpen, Users } from 'lucide-react';
 import { useConfetti } from '@/lib/useConfetti';
 import { cn } from '@/lib/utils';
 import { format, addDays, startOfWeek, isSameDay, parseISO, getISODay } from 'date-fns';
-import { Room, RoomBooking, getRooms, getRoomBookings, checkRoomAvailability, bookRoom, cancelRoomBooking } from '@/lib/rooms';
+import { Room, RoomBooking, getRooms, getRoomBookings, bookRoom, cancelRoomBooking } from '@/lib/rooms';
 import { checkConflicts, updateMeetingOccurrence, updateSeriesPattern } from '@/lib/meetings';
 import { calculateEndTime } from '@/lib/recurrence';
 import { createClient } from '@/utils/supabase/client';
@@ -71,7 +71,6 @@ export function EditMeetingVenueModal({
   participantIds,
   onVenueUpdated,
 }: EditMeetingVenueModalProps) {
-  const supabase = createClient();
   const [step, setStep] = useState<Step>('select');
   const [editMode, setEditMode] = useState<EditMode>(meeting.series_id ? 'single' : 'single');
   const [selectedSlot, setSelectedSlot] = useState<SelectedSlot | null>(null);
@@ -91,11 +90,6 @@ export function EditMeetingVenueModal({
     };
   };
 
-  const getDurationMinutes = (startTime: string, endTime: string) => {
-    const [sh, sm] = startTime.split(':').map(Number);
-    const [eh, em] = endTime.split(':').map(Number);
-    return (eh - sh) * 60 + (em - sm);
-  };
 
   // Handle slot selection from calendar
   const handleSlotSelected = useCallback(async (slot: SelectedSlot) => {
@@ -260,8 +254,8 @@ export function EditMeetingVenueModal({
 
       setStep('success');
       onVenueUpdated(newMeetingId || undefined);
-    } catch (err: any) {
-      setError(err.message || 'Failed to update venue');
+    } catch (err) {
+      setError((err instanceof Error && err.message) || 'Failed to update venue');
     } finally {
       setIsSubmitting(false);
     }
@@ -440,8 +434,8 @@ function SingleOccurrenceSelector({
         const roomsData = await getRooms();
         setRooms(roomsData);
         
-        if (!selectedRoomId && roomsData.length > 0) {
-          setSelectedRoomId(roomsData[0].id);
+        if (roomsData.length > 0) {
+          setSelectedRoomId((prev) => prev ?? roomsData[0].id);
         }
 
         const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 });
@@ -487,7 +481,7 @@ function SingleOccurrenceSelector({
     const SLOT_HEIGHT_PX = 48;
     const top = ((h - 6) * 60 + m) / 30 * (SLOT_HEIGHT_PX / 2);
     calendarBodyRef.current.scrollTop = Math.max(0, top - calendarBodyRef.current.clientHeight / 3);
-  }, [isLoading]);
+  }, [isLoading, meeting.start_time]);
 
   const selectedRoom = useMemo(
     () => rooms.find((r) => r.id === selectedRoomId) ?? null,
@@ -749,11 +743,26 @@ function SimpleCalendarGrid({
   highlightBookingId,
   draftSlot,
   onTimeSlotSelect,
-  defaultDuration,
 }: SimpleCalendarGridProps) {
   // Use refs for synchronous drag state (needed for mouseUp handler)
   const dragStartRef = useRef<{ dayIndex: number; hour: number; slot: number } | null>(null);
   const dragEndRef = useRef<{ dayIndex: number; hour: number; slot: number } | null>(null);
+
+  // Calculate slot from mouse Y position
+  const getSlotFromMouseY = (clientY: number, dayColumnElement: HTMLElement): { hour: number; slot: number } | null => {
+    const rect = dayColumnElement.getBoundingClientRect();
+    const y = clientY - rect.top;
+    const slotHeight = SLOT_HEIGHT / 2; // 24px per 30-min slot
+    const slotIndex = Math.floor(y / slotHeight);
+    const hour = Math.floor(slotIndex / 2) + 6; // HOURS starts at 6
+    const slot = slotIndex % 2;
+
+    console.log('[SLOT] Calculating from mouse Y:', { clientY, rectTop: rect.top, y, slotIndex, hour, slot });
+
+    // Clamp to valid range
+    if (hour < 6 || hour > 22) return null;
+    return { hour, slot };
+  };
 
   // Use state for re-rendering during drag
   const [dragStart, setDragStart] = useState<{ dayIndex: number; hour: number; slot: number } | null>(null);
@@ -872,33 +881,6 @@ function SimpleCalendarGrid({
     setDragEnd(pos);
   };
 
-  // Calculate slot from mouse Y position
-  const getSlotFromMouseY = (clientY: number, dayColumnElement: HTMLElement): { hour: number; slot: number } | null => {
-    const rect = dayColumnElement.getBoundingClientRect();
-    const y = clientY - rect.top;
-    const slotHeight = SLOT_HEIGHT / 2; // 24px per 30-min slot
-    const slotIndex = Math.floor(y / slotHeight);
-    const hour = Math.floor(slotIndex / 2) + 6; // HOURS starts at 6
-    const slot = slotIndex % 2;
-
-    console.log('[SLOT] Calculating from mouse Y:', { clientY, rectTop: rect.top, y, slotIndex, hour, slot });
-
-    // Clamp to valid range
-    if (hour < 6 || hour > 22) return null;
-    return { hour, slot };
-  };
-
-  const handleMouseMove = (e: React.MouseEvent, dayIndex: number, dayColumnRef: React.RefObject<HTMLDivElement | null>) => {
-    if (dragStartRef.current && dayColumnRef.current) {
-      const slot = getSlotFromMouseY(e.clientY, dayColumnRef.current);
-      if (slot) {
-        const pos = { dayIndex, hour: slot.hour, slot: slot.slot };
-        dragEndRef.current = pos;
-        setDragEnd(pos);
-      }
-    }
-  };
-
   const getBookingsForDay = (day: Date) => {
     const dateKey = format(day, 'yyyy-MM-dd');
     return (bookings[dateKey] || []).filter(b => b.room_id === selectedRoom?.id);
@@ -939,8 +921,8 @@ function SimpleCalendarGrid({
         let selectionTop = 0;
         let selectionHeight = 0;
         if (isDraggingThisDay) {
-          const start = dragStartRef.current;
-          const end = dragEndRef.current;
+          const start = dragStart;
+          const end = dragEnd;
           if (start && end && start.dayIndex === dayIndex) {
             const startSlotIndex = (start.hour - 6) * 2 + start.slot; // Offset by 6 since HOURS starts at 6
             const endSlotIndex = (end.hour - 6) * 2 + end.slot;
@@ -952,11 +934,8 @@ function SimpleCalendarGrid({
           }
         }
 
-        const dayColumnRef = useRef<HTMLDivElement>(null);
-
         return (
           <div
-            ref={dayColumnRef}
             key={format(day, 'yyyy-MM-dd')}
             data-day-index={dayIndex}
             className="flex-1 min-w-25 relative border-r border-border/30 last:border-r-0 bg-white/50"
@@ -1457,7 +1436,7 @@ function SuccessStep({ onClose }: { onClose: () => void }) {
   // Fire confetti once when this success screen mounts
   useEffect(() => {
     fireConfetti();
-  }, []);
+  }, [fireConfetti]);
 
   return (
     <div className="p-12 text-center space-y-4">

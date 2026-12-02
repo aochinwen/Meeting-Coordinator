@@ -11,7 +11,7 @@ import { User } from '@supabase/supabase-js';
 import { createClient } from '@/utils/supabase/client';
 import { createMeetingSeries, checkConflicts, addMeetingParticipants } from '@/lib/meetings';
 import { formatRecurrencePattern, calculateEndTime, generateOccurrences, getEndDateForCount, RecurrenceConfig, FULL_DAY_MAP } from '@/lib/recurrence';
-import { bookRoom, bookRoomForRecurrentMeetings, Room } from '@/lib/rooms';
+import { bookRoom, bookRoomForRecurrentMeetings } from '@/lib/rooms';
 import { MeetingTemplateModal } from '@/components/MeetingTemplateModal';
 import { MeetingCreatedModal } from '@/components/MeetingCreatedModal';
 import { RoomSelector } from '@/components/RoomSelector';
@@ -36,7 +36,7 @@ interface UserData {
 
 export function ScheduleClient({ initialTemplates = [], currentUser }: ScheduleClientProps) {
   const router = useRouter();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   
   // Loading and error states
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -89,7 +89,7 @@ export function ScheduleClient({ initialTemplates = [], currentUser }: ScheduleC
     const endMinutes = totalMinutes % 60;
     return `${endHours.toString().padStart(2, '0')}:${endMinutes.toString().padStart(2, '0')}`;
   });
-  const [bufferTime, setBufferTime] = useState(5);
+  const [bufferTime] = useState(5);
   const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'bi-weekly' | 'monthly' | 'monthly-by-date'>(prefill?.frequency ?? 'weekly');
   const [selectedDays, setSelectedDays] = useState<string[]>(
     prefill?.daysOfWeek ?? (['monthly', 'monthly-by-date', 'daily'].includes(prefill?.frequency ?? '') ? [] : ['M', 'W'])
@@ -197,7 +197,6 @@ export function ScheduleClient({ initialTemplates = [], currentUser }: ScheduleC
     setShowTemplateModal(false);
     // Empty deps — run once on mount. We deliberately ignore later URL
     // changes so user edits to form fields aren't overwritten.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Load users on mount (exclude rejected users from user_approvals)
@@ -232,7 +231,7 @@ export function ScheduleClient({ initialTemplates = [], currentUser }: ScheduleC
       }
     }
     loadUsers();
-  }, []);
+  }, [supabase]);
 
   // Default the coordinator to the current user once the people list loads.
   // Runs only while the field is still empty so it never overrides a
@@ -289,7 +288,7 @@ export function ScheduleClient({ initialTemplates = [], currentUser }: ScheduleC
       setPreviewDates([]);
       setTotalOccurrences(null);
     }
-  }, [frequency, selectedDays, startDate, isRecurring, endRule, endCount, endDate]);
+  }, [frequency, selectedDays, startDate, isRecurring, endRule, endCount, endDate, resolvedEndDate]);
 
   // Full list of occurrence dates (YYYY-MM-DD) for the room-availability
   // check. For one-off meetings this is just `[startDate]`. For recurring
@@ -526,8 +525,8 @@ export function ScheduleClient({ initialTemplates = [], currentUser }: ScheduleC
 
       router.push(`/meetings/${seriesId}`);
       return;
-    } catch (err: any) {
-      console.error('Error creating meeting:', err.message);
+    } catch (err) {
+      console.error('Error creating meeting:', err instanceof Error ? err.message : err);
       setError('Failed to create meeting. Please try again.');
       setIsSubmitting(false);
     }
@@ -605,7 +604,7 @@ export function ScheduleClient({ initialTemplates = [], currentUser }: ScheduleC
           .eq('template_id', templateId);
         
         if (tasksData) {
-          setMeetingTasks((tasksData as any[]).map((task) => ({
+          setMeetingTasks((tasksData as Array<{ description: string; due_days_before: number | null }>).map((task) => ({
             id: crypto.randomUUID(),
             description: task.description,
             due_days_before: task.due_days_before ?? null,

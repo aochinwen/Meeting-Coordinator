@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { Search, Plus, X } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
@@ -24,13 +24,12 @@ export function UserSelectInput({
   placeholder = "Select user...",
   allowCreate = true 
 }: UserSelectInputProps) {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const inputRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLDivElement>(null);
 
   // Fetch users from Supabase
   useEffect(() => {
@@ -50,21 +49,12 @@ export function UserSelectInput({
     }
     
     fetchUsers();
-  }, []);
+  }, [supabase]);
 
-  // Find selected user when value changes
-  useEffect(() => {
-    if (value) {
-      const found = users.find(u => u.name === value || u.id === value);
-      if (found && found.id !== selectedUser?.id) {
-          setSelectedUser(found);
-      } else if (!found && selectedUser !== null) {
-          setSelectedUser(null);
-      }
-    } else if (selectedUser !== null) {
-      setSelectedUser(null);
-    }
-  }, [value, users, selectedUser]);
+  const selectedUser = useMemo(
+    () => (value ? users.find(u => u.name === value || u.id === value) ?? null : null),
+    [value, users]
+  );
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -100,7 +90,6 @@ export function UserSelectInput({
   const handleClear = () => {
     onChange('', false);
     setSearchQuery('');
-    setSelectedUser(null);
   };
 
   const showCreateOption = allowCreate && 

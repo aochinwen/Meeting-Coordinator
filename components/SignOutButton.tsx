@@ -24,16 +24,16 @@ export function SignOutButton({ initials }: { initials: string }) {
       {/* Dropdown - using click instead of hover to avoid gap issues */}
       {isOpen && (
         <div className="absolute right-0 top-full pt-2 z-50">
-          <div className="w-44 bg-white rounded-2xl shadow-lg shadow-black/10 border border-[rgba(196,200,188,0.3)] overflow-hidden">
+          <div className="w-44 bg-white rounded-2xl shadow-lg shadow-black/10 border border-border overflow-hidden">
             <Link
               href="/settings"
               onClick={() => setIsOpen(false)}
-              className="w-full flex items-center gap-2 px-4 py-3 text-sm text-[#4a4e4a] hover:bg-[#f5f1ea] transition-colors"
+              className="w-full flex items-center gap-2 px-4 py-3 text-sm text-[#4a4e4a] hover:bg-surface transition-colors"
             >
               <Settings className="w-4 h-4" />
               Settings
             </Link>
-            <div className="h-px bg-[rgba(196,200,188,0.3)]" />
+            <div className="h-px bg-border" />
             <form
               action={() => startTransition(() => logout())}
             >
@@ -41,7 +41,7 @@ export function SignOutButton({ initials }: { initials: string }) {
                 id="signout-btn"
                 type="submit"
                 disabled={pending}
-                className="w-full flex items-center gap-2 px-4 py-3 text-sm text-[#4a4e4a] hover:bg-[#f5f1ea] transition-colors disabled:opacity-60 text-left"
+                className="w-full flex items-center gap-2 px-4 py-3 text-sm text-[#4a4e4a] hover:bg-surface transition-colors disabled:opacity-60 text-left"
               >
                 <LogOut className="w-4 h-4" />
                 {pending ? 'Signing out…' : 'Sign Out'}

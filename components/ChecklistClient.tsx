@@ -1,10 +1,9 @@
 'use client';
 
-import { useState, useEffect, useRef, useMemo, memo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react';
 import { 
-  ChevronRight, ArrowUpRight, CheckCircle2, Calendar, Users,
-  MessageSquare, MoreHorizontal, FileText, Check, Plus,
-  Send, CornerDownRight, AlertTriangle, Eye, Pencil, Trash2, X
+  ChevronRight, CheckCircle2, Calendar, Users,
+  MessageSquare, FileText, Check, Plus, Pencil, Trash2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { User } from '@supabase/supabase-js';
@@ -32,6 +31,8 @@ interface Task {
   assignees: TaskAssignee[];
 }
 
+type TaskRow = Omit<Task, 'assignees'>;
+
 interface Activity {
   id: string;
   user_id: string | null;
@@ -46,7 +47,7 @@ interface Activity {
 }
 
 function ChecklistClientComponent({ meetingId, currentUser }: ChecklistClientProps) {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const [filter, setFilter] = useState<'All' | 'Pending'>('All');
   const [tasks, setTasks] = useState<Task[]>([]);
   const [activities, setActivities] = useState<Activity[]>([]);
@@ -78,6 +79,77 @@ function ChecklistClientComponent({ meetingId, currentUser }: ChecklistClientPro
 
   const profileMapRef = useRef<Map<string, { name: string }>>(new Map());
 
+  const fetchTasksWithMap = useCallback(async (profileMap: Map<string, { name: string }>) => {
+    // Server-side order by created_at only; client-side sort below applies
+    // sort_order so this works even before migration 008 is applied.
+    const { data, error } = await supabase
+      .from('meeting_checklist_tasks')
+      .select('*')
+      .eq('meeting_id', meetingId)
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      console.error('Error fetching tasks:', error);
+      return;
+    }
+
+    const rows = (data || []) as TaskRow[];
+    const ordered = [...rows].sort((a, b) => {
+      const ao = a.sort_order ?? Number.MAX_SAFE_INTEGER;
+      const bo = b.sort_order ?? Number.MAX_SAFE_INTEGER;
+      if (ao !== bo) return ao - bo;
+      return String(a.created_at).localeCompare(String(b.created_at));
+    });
+
+    // Fetch multi-assignees from junction table.
+    const taskIds = rows.map((t) => t.id);
+    const assigneeMap = new Map<string, TaskAssignee[]>();
+    if (taskIds.length > 0) {
+      const { data: assigneeRows } = await supabase
+        .from('meeting_task_assignees')
+        .select('task_id, person_id')
+        .in('task_id', taskIds);
+      for (const row of (assigneeRows || []) as Array<{ task_id: string; person_id: string }>) {
+        const profile = profileMap.get(row.person_id);
+        if (!profile) continue;
+        const initials = profile.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
+        const list = assigneeMap.get(row.task_id) ?? [];
+        list.push({ id: row.person_id, name: profile.name, initials });
+        assigneeMap.set(row.task_id, list);
+      }
+    }
+
+    setTasks(ordered.map((task) => ({ ...task, assignees: assigneeMap.get(task.id) ?? [] })));
+    setLoading(false);
+  }, [supabase, meetingId]);
+
+  const fetchActivitiesWithMap = useCallback(async (profileMap: Map<string, { name: string }>) => {
+    const { data, error } = await supabase
+      .from('meeting_activities')
+      .select('*')
+      .eq('meeting_id', meetingId)
+      .order('created_at', { ascending: false })
+      .limit(20);
+
+    if (error) {
+      console.error('Error fetching activities:', error);
+      return;
+    }
+
+    const activitiesWithUsers = ((data || []) as Activity[]).map((activity) => {
+      const profile = activity.user_id ? profileMap.get(activity.user_id) : null;
+      return {
+        ...activity,
+        user: profile ? {
+          name: profile.name,
+          initials: profile.name.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase(),
+        } : undefined,
+      };
+    });
+
+    setActivities(activitiesWithUsers);
+  }, [supabase, meetingId]);
+
   // Convenience wrappers that use the ref
   function fetchTasks() { fetchTasksWithMap(profileMapRef.current); }
   function fetchActivities() { fetchActivitiesWithMap(profileMapRef.current); }
@@ -99,7 +171,7 @@ function ChecklistClientComponent({ meetingId, currentUser }: ChecklistClientPro
         .select('id, name');
       
       const map = new Map<string, { name: string }>();
-      (allProfiles || []).forEach((p: any) => map.set(p.id, { name: p.name }));
+      ((allProfiles || []) as Array<{ id: string; name: string }>).forEach((p) => map.set(p.id, { name: p.name }));
       profileMapRef.current = map;
 
       fetchTasksWithMap(map);
@@ -145,82 +217,7 @@ function ChecklistClientComponent({ meetingId, currentUser }: ChecklistClientPro
       tasksSubscription.unsubscribe();
       activitiesSubscription.unsubscribe();
     };
-  }, [meetingId]);
-
-  async function fetchTasksWithMap(profileMap: Map<string, { name: string }>) {
-    // Server-side order by created_at only; client-side sort below applies
-    // sort_order so this works even before migration 008 is applied.
-    const { data, error } = await supabase
-      .from('meeting_checklist_tasks')
-      .select('*')
-      .eq('meeting_id', meetingId)
-      .order('created_at', { ascending: true });
-
-    if (error) {
-      console.error('Error fetching tasks:', error);
-      return;
-    }
-
-    const ordered = [...(data || [])].sort((a: any, b: any) => {
-      const ao = a.sort_order ?? Number.MAX_SAFE_INTEGER;
-      const bo = b.sort_order ?? Number.MAX_SAFE_INTEGER;
-      if (ao !== bo) return ao - bo;
-      return String(a.created_at).localeCompare(String(b.created_at));
-    });
-
-    // Fetch multi-assignees from junction table.
-    const taskIds = (data || []).map((t: any) => t.id);
-    const assigneeMap = new Map<string, TaskAssignee[]>();
-    if (taskIds.length > 0) {
-      const { data: assigneeRows } = await supabase
-        .from('meeting_task_assignees')
-        .select('task_id, person_id')
-        .in('task_id', taskIds);
-      for (const row of (assigneeRows || []) as Array<{ task_id: string; person_id: string }>) {
-        const profile = profileMap.get(row.person_id);
-        if (!profile) continue;
-        const initials = profile.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
-        const list = assigneeMap.get(row.task_id) ?? [];
-        list.push({ id: row.person_id, name: profile.name, initials });
-        assigneeMap.set(row.task_id, list);
-      }
-    }
-
-    const tasksWithAssignees: Task[] = ordered.map((task: any) => ({
-      ...task,
-      assignees: assigneeMap.get(task.id) ?? [],
-    }));
-
-    setTasks(tasksWithAssignees);
-    setLoading(false);
-  }
-
-  async function fetchActivitiesWithMap(profileMap: Map<string, { name: string }>) {
-    const { data, error } = await supabase
-      .from('meeting_activities')
-      .select('*')
-      .eq('meeting_id', meetingId)
-      .order('created_at', { ascending: false })
-      .limit(20);
-
-    if (error) {
-      console.error('Error fetching activities:', error);
-      return;
-    }
-
-    const activitiesWithUsers = (data || []).map((activity: any) => {
-      const profile = activity.user_id ? profileMap.get(activity.user_id) : null;
-      return {
-        ...activity,
-        user: profile ? {
-          name: profile.name,
-          initials: profile.name.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase(),
-        } : null,
-      };
-    });
-
-    setActivities(activitiesWithUsers);
-  }
+  }, [meetingId, supabase, fetchTasksWithMap, fetchActivitiesWithMap]);
 
   async function toggleTask(taskId: string, currentStatus: boolean) {
     const { error } = await supabase
