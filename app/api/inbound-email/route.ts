@@ -61,7 +61,7 @@ export async function POST(request: Request) {
     let parsedMeeting: Record<string, any> | null = null;
     try {
       const model = genAI.getGenerativeModel({
-        model: "gemini-2.5-flash",
+        model: "gemini-3.5-flash-lite",
         generationConfig: {
           responseMimeType: "application/json",
           responseSchema: meetingSchema,
