@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { GoogleGenerativeAI, FunctionDeclaration, SchemaType } from '@google/generative-ai';
+import { GoogleGenerativeAI, FunctionDeclaration, SchemaType, Content } from '@google/generative-ai';
 import { findAvailableTimeSlots, getRooms } from '@/lib/rooms';
 import { generateAllOccurrences, generateOccurrences, calculateEndTime, formatRecurrencePattern, RecurrenceConfig } from '@/lib/recurrence';
 
@@ -93,14 +93,7 @@ export async function POST(request: Request) {
       ? `The ONLY valid rooms in the system are: ${roomList.map(n => `"${n}"`).join(', ')}.`
       : '';
 
-    const model = genAI.getGenerativeModel({
-      model: "gemini-3.5-flash-lite",
-      tools: [{ functionDeclarations: [findAvailableSlotsTool, checkRecurringAvailabilityTool] }]
-    });
-
-    const chat = model.startChat({
-      history: history || [],
-      systemInstruction: {
+    const systemInstruction = {
         role: "system",
         parts: [{ text: `You are a helpful room booking assistant for the Meeting Coordinator app.
 Today's date is ${currentDate} and the current day of the week is ${dayOfWeek}.
@@ -160,8 +153,21 @@ Wait for user confirmation, then call the tool.
 After 'check_recurring_availability' returns:
 - Write a SHORT 1-2 sentence summary. The interactive card shows conflicts and the booking button.
 - Do NOT list individual dates in text.` }]
-      }
+    };
+
+    const model = genAI.getGenerativeModel({
+      model: "gemini-3.5-flash-lite",
+      tools: [{ functionDeclarations: [findAvailableSlotsTool, checkRecurringAvailabilityTool] }],
+      systemInstruction,
     });
+
+    // Gemini 3.x only accepts roles 'user' and 'model'. Older history (and the
+    // legacy SDK) used role 'function' for function results; normalise it.
+    const normalizedHistory = ((history || []) as Array<{ role: string; parts: unknown[] }>).map(
+      (c) => (c.role === 'function' ? { ...c, role: 'user' } : c)
+    );
+
+    const chat = model.startChat({ history: normalizedHistory as Content[] });
 
     const result = await chat.sendMessage(message);
     const response = result.response;
@@ -356,10 +362,23 @@ After 'check_recurring_availability' returns:
         }
       }
 
-      const finalResult = await chat.sendMessage(functionResponses);
+      // chat.sendMessage() would label function results with role 'function',
+      // which Gemini 3.x rejects. Send them as role 'user' via generateContent,
+      // keeping the model's functionCall turn (incl. thoughtSignature) intact.
+      const priorHistory = await chat.getHistory();
+      const functionResponseTurn: Content = { role: 'user', parts: functionResponses };
+      const finalResult = await model.generateContent({
+        contents: [...priorHistory, functionResponseTurn],
+      });
+      const finalContent = finalResult.response.candidates?.[0]?.content;
+      const updatedHistory: Content[] = [
+        ...priorHistory,
+        functionResponseTurn,
+        ...(finalContent ? [{ ...finalContent, role: finalContent.role || 'model' }] : []),
+      ];
       return NextResponse.json({
         text: finalResult.response.text(),
-        history: await chat.getHistory(),
+        history: updatedHistory,
         availability: rawAvailability.length > 0 ? rawAvailability : undefined,
         durationMinutes,
         isFallback,
